@@ -244,6 +244,11 @@ class Synchronizer
 			$mapping->getDestination()
 		));
 
+		//
+		// devour_updated is selected from the source when the mapping has update wheres.  It
+		// defaults to true so a mapping without them, which has no way to tell what changed,
+		// updates every row on every sync.
+		//
 		$this->destination->query(sprintf("
 			CREATE TEMPORARY TABLE devour_temp_%s (LIKE %s INCLUDING ALL, devour_updated bool default true %s)
 			",
@@ -1873,7 +1878,7 @@ class Synchronizer
 	 */
 	protected function syncMappingTemporary(Mapping $mapping, $ids = array()): bool
 	{
-		$source_select_query = $mapping->composeSourceSelectQuery($ids);
+		$source_select_query = $mapping->composeSourceSelectQuery($ids, TRUE);
 		$query_database      = $this->getTransferSelectDatabase($mapping);
 		$query_location      = $this->getTransferSelectDatabaseName($mapping);
 		try {

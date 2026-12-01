@@ -681,6 +681,91 @@ final class SynchronizerTest extends TestCase
 	}
 
 
+	/**
+	 * Source has one record changed since the watermark (b) and one not (a); destination holds
+	 * stale copies of both.
+	 */
+	private function incrementalSync(bool $update_wheres = TRUE): array
+	{
+		$source      = new PDO('sqlite::memory:');
+		$destination = $this->statsDatabase();
+
+		$source->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+		$source->exec('CREATE TABLE people (id TEXT, name TEXT, udate TEXT)');
+		$source->exec("INSERT INTO people VALUES ('a', 'Ann', '2026-07-01'), ('b', 'Bob', '2026-08-15')");
+
+		$destination->exec('CREATE TABLE people (id TEXT PRIMARY KEY, name TEXT)');
+		$destination->exec("INSERT INTO people VALUES ('a', 'Old Ann'), ('b', 'Old Bob')");
+		$destination->exec("INSERT INTO devour_updates (target, time) VALUES ('people', '2026-08-01 00:00:00')");
+
+		$sync = new class($source, $destination) extends TestSynchronizer {
+			public function createTemporaryTable($mapping)
+			{
+				$this->destination->exec(
+					'CREATE TEMPORARY TABLE devour_temp_people (id TEXT, name TEXT, devour_updated BOOLEAN DEFAULT TRUE)'
+				);
+			}
+		};
+
+		$mapping = new Devour\Mapping('people', 'people', 'id');
+		$mapping->addField('id', 'people.id');
+		$mapping->addField('name', 'people.name');
+		$mapping->setPersistent(TRUE);
+
+		if ($update_wheres) {
+			$mapping->addUpdateWhere("people.udate >= '{{ lastSynced }}'");
+		}
+
+		$sync->setEchoVerbosity(-1);
+		$sync->addMapping($mapping);
+
+		return [$sync, $destination];
+	}
+
+
+	private function names(PDO $destination): array
+	{
+		return $destination->query('SELECT id, name FROM people ORDER BY id')->fetchAll(PDO::FETCH_KEY_PAIR);
+	}
+
+
+	private function watermark(PDO $destination): string
+	{
+		return $destination->query("SELECT time FROM devour_updates WHERE target = 'people'")->fetchColumn();
+	}
+
+
+	public function testRegularSyncUpdatesOnlyChangedRecords(): void
+	{
+		[$sync, $destination] = $this->incrementalSync();
+
+		$sync->run(['people']);
+
+		$this->assertSame(['a' => 'Old Ann', 'b' => 'Bob'], $this->names($destination));
+		$this->assertNotSame('2026-08-01 00:00:00', $this->watermark($destination));
+	}
+
+
+	public function testForcedSyncUpdatesEveryRecord(): void
+	{
+		[$sync, $destination] = $this->incrementalSync();
+
+		$sync->run(['people'], [], TRUE);
+
+		$this->assertSame(['a' => 'Ann', 'b' => 'Bob'], $this->names($destination));
+	}
+
+
+	public function testSyncWithoutUpdateWheresUpdatesEveryRecord(): void
+	{
+		[$sync, $destination] = $this->incrementalSync(FALSE);
+
+		$sync->run(['people']);
+
+		$this->assertSame(['a' => 'Ann', 'b' => 'Bob'], $this->names($destination));
+	}
+
+
 	public function testScheduleStoresForceAndTables(): void
 	{
 		$database = new PDO('sqlite::memory:');
