@@ -1677,18 +1677,24 @@ class Synchronizer
 				$this->syncMappingInserts($mapping);
 				$this->log('...completed inserts');
 
+				//
+				// A subset sync (one record and the records related to it) always updates every
+				// row it selected.  Someone asked for exactly these records, usually because they
+				// are out of date in a way the change dates did not catch.
+				//
 				if ($mapping->canUpdate()) {
-					$this->syncMappingUpdates($mapping, $force_update);
+					$this->syncMappingUpdates($mapping, $force_update || !empty($ids));
 					$this->log('...completed updates');
 				}
 			}
 
 			//
-			// We use the start sync time, but set it after its completed in order to catch anything
-			// that might be updated while the sync is taking place (in the next one)
+			// Only a sync of the whole table moves its watermark.  A subset sync has not looked at
+			// the other records, so moving it would make the next regular sync skip their changes.
 			//
-
-			$this->updateSet($name, $start_sync_time);
+			if (empty($ids)) {
+				$this->updateSet($name, $start_sync_time);
+			}
 		}
 
 		$this->closeTableStats($mapping->getDestination());

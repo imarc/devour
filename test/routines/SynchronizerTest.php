@@ -766,6 +766,17 @@ final class SynchronizerTest extends TestCase
 	}
 
 
+	public function testRecordSyncUpdatesUnchangedRecordAndKeepsWatermark(): void
+	{
+		[$sync, $destination] = $this->incrementalSync();
+
+		$sync->run(['people'], ['people' => [['id' => 'a']]]);
+
+		$this->assertSame(['a' => 'Ann', 'b' => 'Old Bob'], $this->names($destination));
+		$this->assertSame('2026-08-01 00:00:00', $this->watermark($destination));
+	}
+
+
 	public function testScheduleStoresForceAndTables(): void
 	{
 		$database = new PDO('sqlite::memory:');
