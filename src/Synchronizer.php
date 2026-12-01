@@ -244,6 +244,11 @@ class Synchronizer
 			$mapping->getDestination()
 		));
 
+		//
+		// devour_updated is selected from the source when the mapping has update wheres.  It
+		// defaults to true so a mapping without them, which has no way to tell what changed,
+		// updates every row on every sync.
+		//
 		$this->destination->query(sprintf("
 			CREATE TEMPORARY TABLE devour_temp_%s (LIKE %s INCLUDING ALL, devour_updated bool default true %s)
 			",
@@ -1647,8 +1652,12 @@ class Synchronizer
 
 		$this->createTemporaryTable($mapping);
 
-		$transferred      = $this->syncMappingTemporary($mapping, $ids);
-		$start_sync_time  = date('Y-m-d H:i:s');
+		//
+		// Captured before the transfer reads the source, so a record changed while this sync is
+		// running is picked up by the next one rather than skipped.
+		//
+		$start_sync_time = date('Y-m-d H:i:s');
+		$transferred     = $this->syncMappingTemporary($mapping, $ids);
 
 		//
 		// A failed selection leaves the temporary table empty, which the delete step would read as
@@ -1672,18 +1681,24 @@ class Synchronizer
 				$this->syncMappingInserts($mapping);
 				$this->log('...completed inserts');
 
+				//
+				// A subset sync (one record and the records related to it) always updates every
+				// row it selected.  Someone asked for exactly these records, usually because they
+				// are out of date in a way the change dates did not catch.
+				//
 				if ($mapping->canUpdate()) {
-					$this->syncMappingUpdates($mapping, $force_update);
+					$this->syncMappingUpdates($mapping, $force_update || !empty($ids));
 					$this->log('...completed updates');
 				}
 			}
 
 			//
-			// We use the start sync time, but set it after its completed in order to catch anything
-			// that might be updated while the sync is taking place (in the next one)
+			// Only a sync of the whole table moves its watermark.  A subset sync has not looked at
+			// the other records, so moving it would make the next regular sync skip their changes.
 			//
-
-			$this->updateSet($name, $start_sync_time);
+			if (empty($ids)) {
+				$this->updateSet($name, $start_sync_time);
+			}
 		}
 
 		$this->closeTableStats($mapping->getDestination());
@@ -1873,7 +1888,7 @@ class Synchronizer
 	 */
 	protected function syncMappingTemporary(Mapping $mapping, $ids = array()): bool
 	{
-		$source_select_query = $mapping->composeSourceSelectQuery($ids);
+		$source_select_query = $mapping->composeSourceSelectQuery($ids, TRUE);
 		$query_database      = $this->getTransferSelectDatabase($mapping);
 		$query_location      = $this->getTransferSelectDatabaseName($mapping);
 		try {

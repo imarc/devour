@@ -501,13 +501,17 @@ class Mapping
 
 
 	/**
+	 * Select the mapped rows from the source, optionally limited to $keys.
 	 *
+	 * $temp adds the devour_updated flag the temporary table needs, computed from the update
+	 * wheres.  It is off by default because this query is also embedded as a subquery to resolve
+	 * dependency keys, where the flag is not wanted and {{ lastSynced }} may not be set yet.
 	 */
-	public function composeSourceSelectQuery($keys = NULL)
+	public function composeSourceSelectQuery($keys = NULL, $temp = FALSE)
 	{
 		$sql    = 'SELECT %s FROM %s WHERE %s';
 		$params = [
-			$this->makeSourceFields(),
+			$this->makeSourceFields($temp),
 			$this->makeSourceFrom(),
 			$this->makeSourceWheres()
 		];
