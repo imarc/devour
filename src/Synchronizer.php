@@ -1652,8 +1652,12 @@ class Synchronizer
 
 		$this->createTemporaryTable($mapping);
 
-		$transferred      = $this->syncMappingTemporary($mapping, $ids);
-		$start_sync_time  = date('Y-m-d H:i:s');
+		//
+		// Captured before the transfer reads the source, so a record changed while this sync is
+		// running is picked up by the next one rather than skipped.
+		//
+		$start_sync_time = date('Y-m-d H:i:s');
+		$transferred     = $this->syncMappingTemporary($mapping, $ids);
 
 		//
 		// A failed selection leaves the temporary table empty, which the delete step would read as
