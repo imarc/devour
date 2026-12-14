@@ -1,0 +1,19 @@
+src/Synchronizer.php
+  s_047a44f66e433a::t_9cc0ecb80ab07c 1655-1660
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bbf7b7ba47052dd1b9ed8c187b5448ceb6b5957f",
+  "prompts": {},
+  "sessions": {
+    "s_047a44f66e433a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2a4026b0-035d-4c3d-8785-61eee292df47",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Austin Fishbaugh <austinfishbaugh@imarc.com>"
+    }
+  }
+}
