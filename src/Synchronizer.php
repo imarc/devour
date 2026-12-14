@@ -989,6 +989,48 @@ class Synchronizer
 
 
 	/**
+	 * Keep only the deletion candidates that are still missing at the source.
+	 *
+	 * The temporary table is read once, at the start of a table's sync, and a large table takes
+	 * minutes.  A record added at the source after that read is missing from the temporary table,
+	 * so without this check it is deleted here until the next sync inserts it again.  If the
+	 * check fails, nothing is deleted, and the next sync tries again.
+	 */
+	protected function removeSourceKeys(Mapping $mapping, array $candidates): array
+	{
+		$name   = $mapping->getDestination();
+		$fields = array_flip($mapping->getKey());
+		$found  = [];
+
+		foreach (array_chunk($candidates, $this->chunkLimit) as $chunk) {
+			$keys = array_map(function ($row) use ($fields) {
+				return array_intersect_key($row, $fields);
+			}, $chunk);
+
+			try {
+				$rows = $this->source
+					->query($mapping->composeSourceExistingKeysQuery($keys), PDO::FETCH_ASSOC)
+					->fetchAll()
+				;
+
+			} catch (\Exception $e) {
+				$this->logError($name, 'delete source check failed', $e->getMessage());
+
+				return [];
+			}
+
+			foreach ($this->filterKeys($mapping, $rows, 'select') as $row) {
+				$found[$this->keySignature($name, $row)] = TRUE;
+			}
+		}
+
+		return array_values(array_filter($candidates, function ($row) use ($name, $found) {
+			return !isset($found[$this->keySignature($name, $row)]);
+		}));
+	}
+
+
+	/**
 	 *
 	 */
 	protected function getUpdatedSourceKeys(Mapping $mapping, array $source_keys)
@@ -1761,6 +1803,16 @@ class Synchronizer
 				$e->getMessage(),
 				$delete_select_query
 			);
+		}
+
+		$candidates     = count($delete_results);
+		$delete_results = $this->removeSourceKeys($mapping, $delete_results);
+
+		if ($candidates > count($delete_results)) {
+			$this->log(sprintf(
+				'...keeping %s records found at the source after the transfer',
+				$candidates - count($delete_results)
+			));
 		}
 
 		if (!count($delete_results)) {

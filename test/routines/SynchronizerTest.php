@@ -682,6 +682,92 @@ final class SynchronizerTest extends TestCase
 
 
 	/**
+	 * CPA-3212: a record added at the source and the destination after the transfer read (c) is
+	 * missing from the temporary table, and was deleted as if removed at the source.  A record
+	 * really removed at the source (b) is still deleted.
+	 */
+	public function testRecordAddedDuringTheSyncIsNotDeleted(): void
+	{
+		[$destination] = $this->syncWithRecordAddedAfterTransfer();
+
+		$this->assertSame(
+			['a', 'c'],
+			$destination->query('SELECT id FROM people ORDER BY id')->fetchAll(PDO::FETCH_COLUMN)
+		);
+	}
+
+
+	public function testFailedSourceCheckDeletesNothing(): void
+	{
+		[$destination, $sync] = $this->syncWithRecordAddedAfterTransfer(TRUE);
+
+		$this->assertSame(
+			['a', 'b', 'c'],
+			$destination->query('SELECT id FROM people ORDER BY id')->fetchAll(PDO::FETCH_COLUMN)
+		);
+		$this->assertStringContainsString('delete source check failed', json_encode($sync->getErrors()));
+	}
+
+
+	private function syncWithRecordAddedAfterTransfer(bool $fail_source_check = FALSE): array
+	{
+		$source      = new PDO('sqlite::memory:');
+		$destination = $this->statsDatabase();
+
+		$source->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+		$source->exec('CREATE TABLE names (id TEXT, name TEXT)');
+		$source->exec("INSERT INTO names VALUES ('a', 'Ann')");
+
+		$destination->exec('CREATE TABLE people (id TEXT PRIMARY KEY, name TEXT)');
+		$destination->exec("INSERT INTO people VALUES ('a', 'Ann'), ('b', 'Bob')");
+
+		$sync = new class($source, $destination) extends TestSynchronizer {
+			public $failSourceCheck = FALSE;
+
+			public function createTemporaryTable($mapping)
+			{
+				$this->destination->exec(sprintf(
+					'CREATE TEMPORARY TABLE devour_temp_%1$s AS SELECT *, 1 AS devour_updated FROM %1$s WHERE 0',
+					$mapping->getDestination()
+				));
+			}
+
+			public function getErrors(): array
+			{
+				return $this->errors;
+			}
+
+			protected function syncMappingTemporary(Devour\Mapping $mapping, $ids = array()): bool
+			{
+				$transferred = parent::syncMappingTemporary($mapping, $ids);
+
+				// The website creates c at the source, then saves it locally
+				$this->source->exec("INSERT INTO names VALUES ('c', 'Cat')");
+				$this->destination->exec("INSERT INTO people VALUES ('c', 'Cat')");
+
+				if ($this->failSourceCheck) {
+					$this->source->exec('DROP TABLE names');
+				}
+
+				return $transferred;
+			}
+		};
+
+		$sync->failSourceCheck = $fail_source_check;
+
+		$mapping = new Devour\Mapping('names', 'people', 'id');
+		$mapping->addField('id', 'names.id');
+		$mapping->addField('name', 'names.name');
+
+		$sync->setEchoVerbosity(-1);
+		$sync->addMapping($mapping);
+		$sync->run(['people']);
+
+		return [$destination, $sync];
+	}
+
+
+	/**
 	 * Source has one record changed since the watermark (b) and one not (a); destination holds
 	 * stale copies of both.
 	 */

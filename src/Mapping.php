@@ -390,16 +390,21 @@ class Mapping
 	/**
 	 *
 	 */
-	public function composeSourceExistingKeysQuery()
+	public function composeSourceExistingKeysQuery(array $keys = [])
 	{
-		$sql = $this->compose(
-			'SELECT %s FROM %s WHERE %s',
+		$sql    = 'SELECT %s FROM %s WHERE %s';
+		$params = [
 			$this->makeSourceKey(),
 			$this->makeSourceFrom(),
 			$this->makeSourceWheres()
-		);
+		];
 
-		return $sql;
+		if ($keys) {
+			$sql .= ' AND %s';
+			$params[] = $this->makeSourceInKeys($keys);
+		}
+
+		return $this->compose($sql, ...$params);
 	}
 
 
