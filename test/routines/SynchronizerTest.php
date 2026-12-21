@@ -777,6 +777,108 @@ final class SynchronizerTest extends TestCase
 	}
 
 
+	/**
+	 * Event 1 is synced on its own.  Locally it has sessions A and B and person p1 at firm 1, and
+	 * event 2 has its own session A.  The source rows are left to each test.
+	 */
+	private function adjunctSync(): array
+	{
+		$source      = new PDO('sqlite::memory:');
+		$destination = $this->statsDatabase();
+
+		$source->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+		$source->exec('CREATE TABLE events (control TEXT, title TEXT)');
+		$source->exec('CREATE TABLE sessions (code TEXT, event TEXT, title TEXT)');
+		$source->exec('CREATE TABLE people (id TEXT, event TEXT)');
+		$source->exec("INSERT INTO events VALUES ('1', 'One'), ('2', 'Two')");
+
+		$destination->exec('CREATE TABLE events (id TEXT PRIMARY KEY, title TEXT)');
+		$destination->exec('CREATE TABLE event_sessions (code TEXT, event TEXT, title TEXT, PRIMARY KEY (code, event))');
+		$destination->exec('CREATE TABLE people (id TEXT PRIMARY KEY, event TEXT)');
+		$destination->exec("INSERT INTO events VALUES ('1', 'One'), ('2', 'Two')");
+		$destination->exec("INSERT INTO event_sessions VALUES ('A', '1', 'A'), ('B', '1', 'B'), ('A', '2', 'A')");
+		$destination->exec("INSERT INTO people VALUES ('p1', '1')");
+
+		$sync = new class($source, $destination) extends TestSynchronizer {
+			public function createTemporaryTable($mapping)
+			{
+				$this->destination->exec(sprintf(
+					'CREATE TEMPORARY TABLE devour_temp_%1$s AS SELECT *, 1 AS devour_updated FROM %1$s WHERE 0',
+					$mapping->getDestination()
+				));
+			}
+		};
+
+		$events = new Devour\Mapping('events', 'events', 'id');
+		$events->addField('id', 'events.control');
+		$events->addField('title', 'events.title');
+		$events->addAdjunct('event_sessions', ['source' => 'sessions.event']);
+		$events->addAdjunct('people', ['source' => 'people.event']);
+
+		$sessions = new Devour\Mapping('sessions', 'event_sessions', ['code', 'event']);
+		$sessions->addField('code', 'sessions.code');
+		$sessions->addField('event', 'sessions.event');
+		$sessions->addField('title', 'sessions.title');
+
+		// keyed without its parent, so a row can move to another parent rather than be removed
+		$people = new Devour\Mapping('people', 'people', 'id');
+		$people->addField('id', 'people.id');
+		$people->addField('event', 'people.event');
+
+		$sync->setEchoVerbosity(-1);
+		$sync->addMapping($events);
+		$sync->addMapping($sessions);
+		$sync->addMapping($people);
+
+		return [$sync, $source, $destination];
+	}
+
+
+	private function sessions(PDO $destination): array
+	{
+		return $destination
+			->query("SELECT event || code FROM event_sessions ORDER BY event, code")
+			->fetchAll(PDO::FETCH_COLUMN);
+	}
+
+
+	public function testRecordSyncDeletesRemovedAdjunctRows(): void
+	{
+		[$sync, $source, $destination] = $this->adjunctSync();
+
+		$source->exec("INSERT INTO sessions VALUES ('A', '1', 'A'), ('A', '2', 'A')");
+		$sync->run(['events'], ['events' => [['id' => '1']]]);
+
+		$this->assertSame(['1A', '2A'], $this->sessions($destination));
+	}
+
+
+	public function testRecordSyncDeletesAdjunctRowsWhenNoneRemain(): void
+	{
+		[$sync, $source, $destination] = $this->adjunctSync();
+
+		$source->exec("INSERT INTO sessions VALUES ('A', '2', 'A')");
+		$sync->run(['events'], ['events' => [['id' => '1']]]);
+
+		$this->assertSame(['2A'], $this->sessions($destination));
+	}
+
+
+	public function testRecordSyncKeepsAdjunctRowsThatMovedParent(): void
+	{
+		[$sync, $source, $destination] = $this->adjunctSync();
+
+		$source->exec("INSERT INTO sessions VALUES ('A', '1', 'A'), ('B', '1', 'B')");
+		$source->exec("INSERT INTO people VALUES ('p1', '2')");
+		$sync->run(['events'], ['events' => [['id' => '1']]]);
+
+		$this->assertSame(
+			['p1' => '1'],
+			$destination->query('SELECT id, event FROM people')->fetchAll(PDO::FETCH_KEY_PAIR)
+		);
+	}
+
+
 	public function testScheduleStoresForceAndTables(): void
 	{
 		$database = new PDO('sqlite::memory:');
