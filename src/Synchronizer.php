@@ -1763,13 +1763,22 @@ class Synchronizer
 			);
 		}
 
-		if (!count($delete_results)) {
-			return NULL;
-		} else {
-			$this->log(sprintf('...deleting  %s records', count($delete_results)));
+		$this->deleteRows($mapping, $delete_results);
+	}
+
+
+	/**
+	 * Delete these destination rows by key.
+	 */
+	protected function deleteRows(Mapping $mapping, array $deletions): void
+	{
+		if (!$deletions) {
+			return;
 		}
 
-		foreach ($delete_results as $deletion) {
+		$this->log(sprintf('...deleting  %s records', count($deletions)));
+
+		foreach ($deletions as $deletion) {
 			try {
 				//
 				// Bound rather than escaped: pg_escape_string() comes from ext-pgsql, a separate
