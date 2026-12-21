@@ -321,6 +321,45 @@ class Mapping
 
 
 	/**
+	 * Select an adjunct's destination rows for these parent records that the source no longer has.
+	 *
+	 * $keys are the adjunct keys the source still has for these parents.  Binds the same
+	 * placeholders as composeSourceAdjunctKeyQuery(), via composeSourceAdjunctKeyParams().
+	 *
+	 * Only an adjunct whose key includes its parent column qualifies: such a row cannot move to
+	 * another parent, so missing from this parent means removed.  A row keyed without its parent
+	 * (a person under a firm) can move, and deleting it here would delete a record the source
+	 * still has.  Returns NULL for those.
+	 */
+	public function composeDestinationAdjunctDeleteSelectQuery(Mapping $adjunct, $ids, array $keys): ?string
+	{
+		$table  = $adjunct->getDestination();
+		$source = $this->adjuncts[$table]['source'] ?? NULL;
+		$column = array_search($source, $adjunct->getFields(), TRUE);
+
+		if ($column === FALSE || !in_array($column, $adjunct->getKey(), TRUE)) {
+			return NULL;
+		}
+
+		$terms = [];
+
+		foreach (array_keys($ids) as $offset) {
+			$terms[] = sprintf('%s.%s = :adjunct_%s', $table, $column, $offset);
+		}
+
+		$sql    = 'SELECT %s.* FROM %s WHERE (%s)';
+		$params = [$table, $table, join(' OR ', $terms)];
+
+		if ($keys) {
+			$sql     .= ' AND NOT %s';
+			$params[] = $adjunct->makeDestinationInKeys($keys);
+		}
+
+		return $this->compose($sql, ...$params);
+	}
+
+
+	/**
 	 * Values to bind into composeSourceAdjunctKeyQuery()'s placeholders.
 	 *
 	 * Offsets come from $ids as given.  unsynced() filters with array_filter(), which preserves

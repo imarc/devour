@@ -1735,8 +1735,51 @@ class Synchronizer
 				if ($keys) {
 					$this->syncMapping($adjunct->getDestination(), $keys, $force_update, Mapping::CONTEXT_ADJUNCT);
 				}
+
+				$this->syncAdjunctDeletes($mapping, $adjunct, $ids, $keys);
 			}
 		}
+	}
+
+
+	/**
+	 * Delete an adjunct's rows that the source no longer has for these parent records.
+	 *
+	 * The subset sync above only reaches keys the source still has, so a session removed from an
+	 * event would otherwise stay until the next full sync.  Compared against $keys rather than the
+	 * temporary table: rows already synced earlier in this run were left out of the transfer.
+	 */
+	protected function syncAdjunctDeletes(Mapping $mapping, Mapping $adjunct, array $ids, array $keys): void
+	{
+		if (!$adjunct->canDelete()) {
+			return;
+		}
+
+		if (!($query = $mapping->composeDestinationAdjunctDeleteSelectQuery($adjunct, $ids, $keys))) {
+			return;
+		}
+
+		$table = $adjunct->getDestination();
+
+		try {
+			$statement = $this->destination->prepare($query);
+
+			$statement->execute($mapping->composeSourceAdjunctKeyParams($ids));
+
+			$deletions = $statement->fetchAll(PDO::FETCH_ASSOC);
+		} catch (\Exception $e) {
+			$this->logError($table, 'delete selection failed', $e->getMessage(), $query);
+
+			return;
+		}
+
+		if (!$deletions) {
+			return;
+		}
+
+		$this->openTableStats($table);
+		$this->deleteRows($adjunct, $deletions);
+		$this->closeTableStats($table);
 	}
 
 
