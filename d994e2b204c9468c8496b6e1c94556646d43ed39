@@ -1,0 +1,26 @@
+test/routines/SynchronizerTest.php
+  s_18e20aedf771b8::t_ad5b7146844ae4 685-769
+  s_18e20aedf771b8::t_8cefe25406bf0c 684
+src/Synchronizer.php
+  s_18e20aedf771b8::t_e14da1631dc246 992-1032
+  s_18e20aedf771b8::t_33068f3896062d 1808-1817
+  s_18e20aedf771b8::t_e171705d81f808 991
+src/Mapping.php
+  s_18e20aedf771b8::t_3e36363c4d924d 393,395-396,400,402-407
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d994e2b204c9468c8496b6e1c94556646d43ed39",
+  "prompts": {},
+  "sessions": {
+    "s_18e20aedf771b8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b8450e6b-2a72-4211-a669-896762500f26",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Austin Fishbaugh <austinfishbaugh@imarc.com>"
+    }
+  }
+}
