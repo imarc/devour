@@ -1,0 +1,19 @@
+test/routines/SynchronizerTest.php
+  s_dbcf529f60f490::t_3decf96722eec7 780-881
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1391eef2e8794c9909c3e2595339025f667f1abd",
+  "prompts": {},
+  "sessions": {
+    "s_dbcf529f60f490": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3d3281c8-4c23-4214-96a6-15f1fa7c55e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Austin Fishbaugh <austinfishbaugh@imarc.com>"
+    }
+  }
+}
