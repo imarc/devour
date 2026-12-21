@@ -1,0 +1,21 @@
+src/Mapping.php
+  s_dbcf529f60f490::t_e795a43337de97 323-361
+src/Synchronizer.php
+  s_dbcf529f60f490::t_29c727e0c0f10c 1738-1739,1745-1785
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7a5e4dc6223d7a6a17fcfbf6ba641116fab87984",
+  "prompts": {},
+  "sessions": {
+    "s_dbcf529f60f490": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3d3281c8-4c23-4214-96a6-15f1fa7c55e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Austin Fishbaugh <austinfishbaugh@imarc.com>"
+    }
+  }
+}
